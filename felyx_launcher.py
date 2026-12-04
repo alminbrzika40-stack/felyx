@@ -5144,15 +5144,38 @@ def check_update(cfg):
 
 def launcher_file():
     if getattr(sys, "frozen", False):
-        return None          # .exe build se ne može sam prepisati ovim putem
+        return None          # .exe build se ažurira preko novog setupa
     return Path(os.path.abspath(__file__))
+
+
+# .exe verzija: skine novi FELYX_Setup.exe (GitHub Releases) i pokrene ga
+SETUP_URL = "https://github.com/alminbrzika40-stack/felyx/releases/latest/download/FELYX_Setup.exe"
+
+
+def apply_exe_update(info):
+    url = (info.get("setup_url") or SETUP_URL).strip()
+    folder = Path(os.environ.get("TEMP") or BACKUP_DIR) / "felyx_update"
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / "FELYX_Setup.exe.part"
+    dst = folder / f"FELYX_Setup_{info['version']}.exe"
+    download(url, tmp)
+    data = tmp.read_bytes()
+    if len(data) < 1_000_000 or data[:2] != b"MZ":
+        tmp.unlink()
+        raise RuntimeError("skinuti setup nije ispravan (provjeri FELYX_Setup.exe na GitHub Releases)")
+    want = info.get("setup_sha256")
+    if want and hashlib.sha256(data).hexdigest().lower() != str(want).lower():
+        tmp.unlink()
+        raise RuntimeError("skinuti setup je oštećen (sha256 se ne poklapa)")
+    os.replace(tmp, dst)
+    return dst
 
 
 def apply_update(info):
     """Skine novu verziju, provjeri je i zamijeni ovaj fajl (stari ide u backups). Vrati putanju."""
     me = launcher_file()
     if not me:
-        raise RuntimeError("auto-update radi samo za .py verziju")
+        return apply_exe_update(info)
     tmp = me.with_name(me.stem + ".novo.py")
     download(info["url"], tmp)
     data = tmp.read_bytes()
@@ -5175,7 +5198,12 @@ def restart_launcher(path):
     flags = 0
     if os.name == "nt":
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen([sys.executable, str(path)], cwd=str(Path(path).parent), creationflags=flags, close_fds=True)
+    if str(path).lower().endswith(".exe"):
+        # tihi setup: pokaže samo traku, zamijeni FELYX.exe i sam ga opet upali (nalozi i svjetovi ostaju u .felyx)
+        cmd = [str(path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/NOCANCEL"]
+    else:
+        cmd = [sys.executable, str(path)]
+    subprocess.Popen(cmd, cwd=str(Path(path).parent), creationflags=flags, close_fds=True)
 
 
 class UpdateDialog(ctk.CTkToplevel):
@@ -5248,7 +5276,8 @@ class UpdateDialog(ctk.CTkToplevel):
                                  self.go.configure(text="Probaj opet", state="normal")))
             return
         def done():
-            self.msg.configure(text="Gotovo ✓  Restartujem…", text_color=EMERALD)
+            self.msg.configure(text="Gotovo ✓  Instaliram novu verziju…" if str(path).lower().endswith(".exe")
+                               else "Gotovo ✓  Restartujem…", text_color=EMERALD)
             self.after(600, lambda: (restart_launcher(path), self.app._quit()))
         self.app.ui(done)
 

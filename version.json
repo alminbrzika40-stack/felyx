@@ -1,1 +1,6 @@
-{"version": "3.0", "url": "https://raw.githubusercontent.com/alminbrzika40-stack/felyx/main/felyx_launcher.py", "notes": "Prva verzija FELYX 3.0"}
+{
+  "version": "3.0",
+  "url": "https://raw.githubusercontent.com/alminbrzika40-stack/felyx/main/felyx_launcher.py",
+  "setup_url": "https://github.com/alminbrzika40-stack/felyx/releases/latest/download/FELYX_Setup.exe",
+  "notes": "FELYX 3.0"
+}
